@@ -75,7 +75,8 @@ async function loadModels() {
   try {
     models.value = await obtenerModelos()
     if (!selectedModel.value && models.value.length > 0) {
-      selectedModel.value = models.value[0].nombre
+      const preferido = models.value.find((model) => model.nombre === 'qwen2.5-coder:1.5b')
+      selectedModel.value = (preferido || models.value[0]).nombre
     }
     if (models.value.length === 0) {
       modelsError.value = 'Ollama no tiene modelos. Descarga uno con «ollama pull qwen2.5-coder:1.5b».'
@@ -296,7 +297,7 @@ onBeforeUnmount(() => {
             ></textarea>
           </div>
           <div class="composer-actions">
-            <p class="card-hint">Las respuestas se generan en este equipo con Ollama.</p>
+            <p class="card-hint">Respuestas generadas en este equipo con Ollama. La IA puede equivocarse: verifica los datos.</p>
             <button v-if="sending" type="button" class="btn btn--ghost" @click="handleStop">
               Detener
             </button>

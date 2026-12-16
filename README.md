@@ -10,7 +10,9 @@ con Express. Las conversaciones se guardan en `localStorage`.
 - La IA recuerda la conversación (se le envían los últimos mensajes).
 - Botón **Detener** para cortar una respuesta.
 - Historial de conversaciones: buscar, abrir, continuar y eliminar con confirmación.
-- Título automático para cada conversación (lo redacta el modelo; si falla, se usa el inicio del mensaje).
+- Título automático para cada conversación (las primeras palabras del mensaje).
+- Medidas contra las alucinaciones: temperatura baja, instrucciones para no inventar datos, memoria
+  limitada, respuesta fija sobre qué modelo es y aviso visible de que la IA puede equivocarse.
 - Bloques de código con botón **Copiar** (funciona también al entrar por IP desde otra PC).
 - Resumen de conversaciones, mensajes y modelos disponibles.
 - Botón de **modo claro / oscuro** y selector de **color** (morado, azul, verde, naranja y rosa); la elección queda guardada.
@@ -57,9 +59,9 @@ npm install
 |---|---|
 | `GET /api/modelos` | Lista los modelos instalados en Ollama (nombre, tamaño, parámetros). |
 | `POST /api/chat` | Recibe `{ modelo, mensajes: [{ rol, texto }] }` y devuelve la respuesta por partes: una línea JSON `{"texto": "..."}` por parte y al final `{"fin": true}`. |
-| `POST /api/titulo` | Recibe `{ modelo, texto }` y devuelve `{ titulo }`. Si Ollama falla, usa un título local. |
+| `POST /api/titulo` | Recibe `{ texto }` y devuelve `{ titulo }` con las primeras palabras del mensaje. |
 
-El backend valida y limita lo que recibe (últimos 30 mensajes, 4000 caracteres por mensaje) y,
+El backend valida y limita lo que recibe (últimos 10 mensajes, 4000 caracteres por mensaje) y,
 si el navegador detiene la respuesta, también cancela la petición a Ollama.
 
 Verificación rápida:

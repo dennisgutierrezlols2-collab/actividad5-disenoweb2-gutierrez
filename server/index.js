@@ -4,9 +4,39 @@ const HOST = '0.0.0.0'
 const PORT = Number(process.env.PORT) || 3001
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434'
 const OLLAMA_TIMEOUT_MS = 120_000
-const MAX_MENSAJES = 30 // últimos mensajes que se envían al modelo (memoria)
+const MAX_MENSAJES = 10 // últimos mensajes que se envían al modelo (memoria)
 const MAX_TEXTO = 4000 // caracteres máximos por mensaje
-const MAX_TITULO = 60
+
+// Reglas que recibe el modelo en cada consulta
+const INSTRUCCIONES = [
+  'Eres un asistente útil. Responde siempre en español, de forma clara y breve.',
+  'Responde solo lo que se pregunta.',
+  'Si no sabes algo o no estás seguro, dilo: "No tengo información segura sobre eso".',
+  'No inventes datos, nombres, fechas, cifras ni enlaces.',
+  'No tienes acceso a internet ni a noticias recientes.',
+].join(' ')
+
+// Opciones de Ollama: temperatura baja = respuestas menos inventadas
+const OPCIONES = { temperature: 0.2, top_p: 0.8, num_ctx: 4096, num_predict: 700 }
+
+/**
+ * Detecta preguntas como "¿qué modelo eres?" o "¿quién te creó?".
+ * Un modelo no sabe con certeza quién es, así que eso lo responde el servidor.
+ */
+function preguntaIdentidad(texto) {
+  const limpio = texto
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+  if (limpio.length > 80) return false
+
+  return (
+    /\b(que|cual) (modelo|ia|inteligencia artificial) (de ia |de lenguaje )?(eres|sos|usas|estas usando)\b/.test(limpio) ||
+    /\bquien (eres|sos|te creo|te hizo|te desarrollo|te programo)\b/.test(limpio) ||
+    /\b(eres|sos) (chatgpt|gpt|claude|gemini|copilot|qwen|llama|deepseek)\b/.test(limpio) ||
+    /\bcomo te llamas\b/.test(limpio)
+  )
+}
 
 const app = express()
 app.disable('x-powered-by')
@@ -34,24 +64,21 @@ function normalizarMensajes(mensajes) {
       texto: String(m.texto ?? '').trim().slice(0, MAX_TEXTO),
     }))
     .filter((m) => m.texto)
+    .filter(
+      (m) =>
+        m.rol === 'usuario' ||
+        (!m.texto.startsWith('⚠️') && m.texto !== '(Respuesta detenida)'),
+    )
     .slice(-MAX_MENSAJES)
 }
 
 /**
- * Título local de respaldo: las primeras palabras del mensaje.
+ * Título local: las primeras palabras del mensaje.
  */
 function tituloLocal(texto) {
   const limpio = String(texto ?? '').replace(/\s+/g, ' ').trim()
   if (!limpio) return 'Nueva conversación'
   return limpio.length > 40 ? `${limpio.slice(0, 40)}…` : limpio
-}
-
-function limpiarTitulo(valor) {
-  return String(valor ?? '')
-    .replace(/["'*#`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_TITULO)
 }
 
 /**
@@ -100,6 +127,13 @@ app.post('/api/chat', async (req, res) => {
     return
   }
 
+  if (preguntaIdentidad(mensajes[mensajes.length - 1].texto)) {
+    const texto = `Soy ${modelo}, un modelo de IA que se ejecuta en este equipo con Ollama, sin usar internet.`
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')
+    res.end(`${JSON.stringify({ texto })}\n${JSON.stringify({ fin: true })}\n`)
+    return
+  }
+
   // Si el navegador cancela (botón "Detener"), también cancelamos la petición a Ollama
   const cancelar = new AbortController()
   res.on('close', () => {
@@ -114,10 +148,11 @@ app.post('/api/chat', async (req, res) => {
       body: JSON.stringify({
         model: modelo,
         stream: true,
+        options: OPCIONES,
         messages: [
           {
             role: 'system',
-            content: 'Eres un asistente útil. Responde siempre en español, de forma clara y breve.',
+            content: `${INSTRUCCIONES} Tu nombre es ${modelo}.`,
           },
           ...mensajes.map((m) => ({
             role: m.rol === 'asistente' ? 'assistant' : 'user',
@@ -177,46 +212,10 @@ app.post('/api/chat', async (req, res) => {
 })
 
 /**
- * Título corto para la conversación. Si Ollama falla, se usa un título local.
+ * Título de la conversación: las primeras palabras del mensaje del usuario.
  */
-app.post('/api/titulo', async (req, res) => {
-  const modelo = String(req.body?.modelo ?? '').trim().slice(0, 100)
-  const texto = String(req.body?.texto ?? '').trim().slice(0, 500)
-
-  if (!texto) {
-    res.status(400).json({ error: 'Falta el texto del primer mensaje.' })
-    return
-  }
-
-  try {
-    const response = await fetch(`${OLLAMA_URL}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: modelo,
-        stream: false,
-        options: { temperature: 0, num_predict: 24 },
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Escribe un título corto en español (máximo 5 palabras) para una conversación que ' +
-              'empieza con el mensaje del usuario. Responde solo con el título, sin comillas.',
-          },
-          { role: 'user', content: texto },
-        ],
-      }),
-      signal: AbortSignal.timeout(30_000),
-    })
-    if (!response.ok) throw new Error(`Ollama respondió con estado ${response.status}.`)
-
-    const data = await response.json()
-    const titulo = limpiarTitulo(data?.message?.content)
-    res.json({ titulo: titulo || tituloLocal(texto), motor: titulo ? 'ollama' : 'local' })
-  } catch (error) {
-    console.warn('No se pudo generar el título con Ollama:', error.message)
-    res.json({ titulo: tituloLocal(texto), motor: 'local' })
-  }
+app.post('/api/titulo', (req, res) => {
+  res.json({ titulo: tituloLocal(req.body?.texto) })
 })
 
 app.use((error, _req, res, _next) => {
