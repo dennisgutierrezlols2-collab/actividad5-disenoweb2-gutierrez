@@ -1,102 +1,132 @@
-# Chat con IA local
+# Actividad 5 — Chat con IA local (Vue 3 + Ollama)
 
-Chat con modelos de lenguaje que corren en el propio equipo con **Ollama**, hecho con Vue 3 + Vite.
-El navegador nunca habla directamente con Ollama: todas las consultas pasan por un backend local
-con Express. Las conversaciones se guardan en `localStorage`.
+**Materia:** Diseño Web II — UPDS
+**Docente:** Ing. Jared López L.
+**Estudiante:** Dennis Gutierrez Tolares
 
-## Funcionalidad
+Chat que conversa con modelos de inteligencia artificial instalados en el propio equipo con **Ollama**,
+sin servicios en la nube.
 
-- Conversar con cualquier modelo instalado en Ollama; la respuesta aparece a medida que se genera.
-- La IA recuerda la conversación (se le envían los últimos mensajes).
-- Botón **Detener** para cortar una respuesta.
-- Historial de conversaciones: buscar, abrir, continuar y eliminar con confirmación.
-- Título automático para cada conversación (las primeras palabras del mensaje).
-- Medidas contra las alucinaciones: temperatura baja, instrucciones para no inventar datos, memoria
-  limitada, respuesta fija sobre qué modelo es y aviso visible de que la IA puede equivocarse.
-- Bloques de código con botón **Copiar** (funciona también al entrar por IP desde otra PC).
-- Resumen de conversaciones, mensajes y modelos disponibles.
-- Botón de **modo claro / oscuro** y selector de **color** (morado, azul, verde, naranja y rosa); la elección queda guardada.
+## 1. Proyecto base
 
-## Requisitos
+El chat toma como base la estructura de **`inventario-computacion`**, el proyecto de ejemplo compartido en
+la materia como archivo ZIP (Vue 3 + Vite, backend Express y Ollama). De él se tomó la organización en
+`components`, `composables`, `services` y `utils`, y el estilo visual inicial. La funcionalidad es la de un
+chat para Ollama, del mismo tipo que la Opción B de la consigna.
 
-- Node.js 20.19 o superior (Vite 8).
-- Ollama instalado y en ejecución, con al menos un modelo.
+## 2. Modelo de Ollama utilizado
 
-## Inicio
-
-En tres terminales:
-
-```bash
-# 1. Ollama (si no está corriendo ya como servicio)
-ollama serve
-
-# 2. Backend en 0.0.0.0:3001
-npm run server
-
-# 3. Vue con Vite en http://localhost:5173 (--host para entrar desde otra PC)
-npm run dev -- --host
-```
-
-El modelo debe existir en Ollama:
+- **Modelo:** `qwen2.5-coder:1.5b` (1.5B parámetros, 986 MB)
+- **Versión de Ollama:** 0.24.0
 
 ```bash
 ollama pull qwen2.5-coder:1.5b
 ollama list
 ```
 
-Después de descomprimir o clonar el proyecto, instala las dependencias (no copies `node_modules`
-de otra máquina):
+La página permite elegir cualquier otro modelo instalado.
+
+## 3. Instrucciones de ejecución
+
+Requisitos: Node.js 20.19 o superior y Ollama instalado.
 
 ```bash
+# Instalar dependencias (una sola vez)
 npm install
+
+# Terminal 1: Ollama (si no está corriendo ya como servicio)
+ollama serve
+
+# Terminal 2: backend en el puerto 3001
+npm run server
+
+# Terminal 3: página en http://localhost:5173
+npm run dev
 ```
 
-## Backend
+El backend y la página deben estar encendidos a la vez. Para entrar desde otra PC de la red:
+`npm run dev -- --host`.
 
-`server/index.js` escucha en el puerto `3001` y Vite redirige `/api` hacia él.
-
-| Ruta | Qué hace |
-|---|---|
-| `GET /api/modelos` | Lista los modelos instalados en Ollama (nombre, tamaño, parámetros). |
-| `POST /api/chat` | Recibe `{ modelo, mensajes: [{ rol, texto }] }` y devuelve la respuesta por partes: una línea JSON `{"texto": "..."}` por parte y al final `{"fin": true}`. |
-| `POST /api/titulo` | Recibe `{ texto }` y devuelve `{ titulo }` con las primeras palabras del mensaje. |
-
-El backend valida y limita lo que recibe (últimos 10 mensajes, 4000 caracteres por mensaje) y,
-si el navegador detiene la respuesta, también cancela la petición a Ollama.
-
-Verificación rápida:
-
-```bash
-curl http://127.0.0.1:3001/api/modelos
-
-curl -N -X POST http://127.0.0.1:3001/api/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"modelo":"qwen2.5-coder:1.5b","mensajes":[{"rol":"usuario","texto":"Hola"}]}'
-```
-
-## Publicar con nginx (Docker)
+### Versión compilada con nginx
 
 ```bash
 npm run build
-\rm -r ~/proyectos/web/*
-cp -r dist/. ~/proyectos/web/
-cd ~/proyectos
-docker compose up -d
 ```
 
-nginx debe redirigir `/api` al backend (que tiene que seguir encendido con `npm run server`):
+El contenido de `dist/` se copia a la carpeta que sirve nginx (puerto 8080). Como el proxy de Vite no existe
+en la versión compilada, nginx reenvía `/api` al backend:
 
 ```nginx
 location /api/ {
     proxy_pass http://host.docker.internal:3001;
     proxy_http_version 1.1;
-    proxy_buffering off;        # para que la respuesta llegue por partes
+    proxy_buffering off;
     proxy_read_timeout 300s;
 }
 ```
 
-## Comprobación
+## 4. Descripción de la integración
 
-```bash
-npm run build
 ```
+Página Vue → fetch /api/chat → backend Express (3001) → fetch http://127.0.0.1:11434/api/chat → Ollama
+```
+
+| Archivo | Función |
+|---|---|
+| `src/App.vue` | Pantalla principal: modelo, envío de mensajes y estados |
+| `src/components/ChatMessages.vue` | Muestra los mensajes y los bloques de código |
+| `src/components/ConversationList.vue` | Lista de conversaciones guardadas |
+| `src/components/SelectorTema.vue` | Botones de color y modo claro/oscuro |
+| `src/services/chat.js` | Llamadas con `fetch` desde Vue |
+| `server/index.js` | Llama a la API nativa de Ollama (`/api/chat`) |
+
+**Estados que se manejan:**
+
+- **Carga:** «Cargando…» en la lista de modelos y «Escribiendo…» mientras llega la respuesta, que aparece por partes.
+- **Error:** si Ollama o el backend están apagados, se muestra un mensaje en español con la solución y, en la lista de modelos, un botón «Reintentar».
+- **Detención:** el botón «Detener» corta la respuesta y también cancela la petición a Ollama.
+
+### Evidencia de una consulta real
+
+Consulta hecha desde la página al modelo `qwen2.5-coder:1.5b` el 16/12/2026:
+
+> **Usuario:** escribe una consulta SQL de productos con stock menor a 5
+>
+> **Modelo:**
+> ```sql
+> SELECT *
+> FROM productos
+> WHERE stock < 5;
+> ```
+
+![Consulta respondida por el modelo local](https://github.com/dennisgutierrezlols2-collab/actividad5-disenoweb2-gutierrez/blob/main/docs/evidencia.png?raw=true)
+
+## 5. Modificaciones visuales y de uso
+
+- Selector de **color**: morado, azul, verde, naranja y rosa. Cambian los botones, los bordes y el **fondo**.
+- Botón de **modo claro / oscuro**. La elección queda guardada en el navegador.
+- Interfaz completamente en español y adaptable a celular.
+- Historial de conversaciones: buscar, abrir, continuar y eliminar con confirmación.
+- Botón «Copiar» en los bloques de código.
+- Aviso visible de que la IA puede equivocarse.
+
+Los colores son variables CSS (`src/temas.css`). `useTema.js` guarda la elección con `ref` y `watch`, y la
+escribe en la etiqueta `<html>`.
+
+## 6. Dificultades encontradas y solución
+
+| Dificultad | Solución |
+|---|---|
+| El puerto 8080 estaba ocupado por Adminer, otro contenedor de Docker | Se detuvo ese contenedor antes de levantar nginx |
+| La página compilada abría, pero el chat no respondía: el proxy de Vite solo existe en desarrollo | Se configuró nginx para reenviar `/api` al backend |
+| El modelo dijo haber sido creado por otra empresa. La instrucción de sistema del chat reemplazaba la que Qwen trae de fábrica | El backend pide a Ollama la presentación original del modelo (`/api/show`) y la envía junto con las instrucciones del chat |
+| Respuestas inventadas | Temperatura de 0.5, memoria de 10 mensajes e instrucción de no inventar datos. No las elimina por completo: es un límite de los modelos pequeños |
+| Un modelo de 30B agotó la memoria de la máquina virtual | Se usa un modelo de 1.5B, elegido por defecto |
+
+## 7. Relación con el ODS 8: Trabajo decente y crecimiento económico
+
+Esta integración funciona con un modelo gratuito que se ejecuta en el propio equipo, sin pagar por cada
+consulta ni depender de un servicio en la nube. Así, un emprendimiento o un negocio pequeño puede ofrecer un
+asistente propio con los recursos que ya tiene y mantener sus datos dentro de su red, lo que favorece la
+soberanía tecnológica y un crecimiento económico más inclusivo. Además, desarrollar el proyecto permitió
+practicar una habilidad con demanda laboral: conectar modelos de lenguaje con aplicaciones web.
