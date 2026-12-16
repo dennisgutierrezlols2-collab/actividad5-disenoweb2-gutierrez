@@ -8,34 +8,35 @@ const MAX_MENSAJES = 10 // últimos mensajes que se envían al modelo (memoria)
 const MAX_TEXTO = 4000 // caracteres máximos por mensaje
 
 // Reglas que recibe el modelo en cada consulta
-const INSTRUCCIONES = [
-  'Eres un asistente útil. Responde siempre en español, de forma clara y breve.',
-  'Responde solo lo que se pregunta.',
-  'Si no sabes algo o no estás seguro, dilo: "No tengo información segura sobre eso".',
-  'No inventes datos, nombres, fechas, cifras ni enlaces.',
-  'No tienes acceso a internet ni a noticias recientes.',
-].join(' ')
+const INSTRUCCIONES =
+  'Responde en español, de forma natural y clara. ' +
+  'Si no sabes algo, dilo; no inventes datos.'
 
-// Opciones de Ollama: temperatura baja = respuestas menos inventadas
-const OPCIONES = { temperature: 0.2, top_p: 0.8, num_ctx: 4096, num_predict: 700 }
+// Opciones de Ollama: una temperatura media da respuestas naturales sin inventar tanto
+const OPCIONES = { temperature: 0.5, top_p: 0.8, num_ctx: 4096, num_predict: 1200 }
 
 /**
- * Detecta preguntas como "¿qué modelo eres?" o "¿quién te creó?".
- * Un modelo no sabe con certeza quién es, así que eso lo responde el servidor.
+ * Cada modelo trae su propia presentación (ej. "You are Qwen, created by Alibaba Cloud").
+ * Si enviamos otra instrucción de sistema, Ollama la reemplaza y el modelo olvida quién es.
+ * Por eso la pedimos a Ollama y la ponemos delante de nuestras instrucciones.
  */
-function preguntaIdentidad(texto) {
-  const limpio = texto
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-  if (limpio.length > 80) return false
+async function obtenerPresentacion(modelo) {
+  const basica = `Eres ${modelo}, un modelo de lenguaje.`
 
-  return (
-    /\b(que|cual) (modelo|ia|inteligencia artificial) (de ia |de lenguaje )?(eres|sos|usas|estas usando)\b/.test(limpio) ||
-    /\bquien (eres|sos|te creo|te hizo|te desarrollo|te programo)\b/.test(limpio) ||
-    /\b(eres|sos) (chatgpt|gpt|claude|gemini|copilot|qwen|llama|deepseek)\b/.test(limpio) ||
-    /\bcomo te llamas\b/.test(limpio)
-  )
+  try {
+    const response = await fetch(`${OLLAMA_URL}/api/show`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelo }),
+      signal: AbortSignal.timeout(5_000),
+    })
+    if (!response.ok) return basica
+
+    const data = await response.json()
+    return String(data?.system ?? '').trim() || basica
+  } catch {
+    return basica
+  }
 }
 
 const app = express()
@@ -127,12 +128,7 @@ app.post('/api/chat', async (req, res) => {
     return
   }
 
-  if (preguntaIdentidad(mensajes[mensajes.length - 1].texto)) {
-    const texto = `Soy ${modelo}, un modelo de IA que se ejecuta en este equipo con Ollama, sin usar internet.`
-    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')
-    res.end(`${JSON.stringify({ texto })}\n${JSON.stringify({ fin: true })}\n`)
-    return
-  }
+  const presentacion = await obtenerPresentacion(modelo)
 
   // Si el navegador cancela (botón "Detener"), también cancelamos la petición a Ollama
   const cancelar = new AbortController()
@@ -152,7 +148,7 @@ app.post('/api/chat', async (req, res) => {
         messages: [
           {
             role: 'system',
-            content: `${INSTRUCCIONES} Tu nombre es ${modelo}.`,
+            content: `${presentacion} ${INSTRUCCIONES}`,
           },
           ...mensajes.map((m) => ({
             role: m.rol === 'asistente' ? 'assistant' : 'user',
