@@ -489,6 +489,12 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
 }
 
+/* El aviso ocupa el espacio libre y el botón queda siempre a la derecha */
+.composer-actions .card-hint {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: 1fr;
