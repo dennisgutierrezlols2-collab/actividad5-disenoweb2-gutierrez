@@ -3,6 +3,19 @@
  * directamente con Ollama: todo pasa por /api.
  */
 
+const AVISO_BACKEND =
+  'No se pudo contactar con el backend local. Inicia el servidor con «npm run server».'
+
+/**
+ * Mensaje para una respuesta con error. Si no trae explicación (502 del proxy),
+ * significa que el backend está apagado.
+ */
+function mensajeDeError(response, data) {
+  if (data?.error) return data.error
+  if (response.status >= 500) return AVISO_BACKEND
+  return `El backend respondió con estado ${response.status}.`
+}
+
 async function leerJSON(response) {
   try {
     return await response.json()
@@ -17,12 +30,12 @@ async function obtenerModelos() {
   try {
     response = await fetch('/api/modelos')
   } catch {
-    throw new Error('No se pudo contactar con el backend local. Inicia el servidor con «npm run server».')
+    throw new Error(AVISO_BACKEND)
   }
 
   const data = await leerJSON(response)
   if (!response.ok) {
-    throw new Error(data?.error || `El backend respondió con estado ${response.status}.`)
+    throw new Error(mensajeDeError(response, data))
   }
 
   return Array.isArray(data?.modelos) ? data.modelos : []
@@ -48,12 +61,12 @@ async function enviarMensaje({ modelo, mensajes, alRecibir, senal }) {
     })
   } catch (error) {
     if (error?.name === 'AbortError') return
-    throw new Error('No se pudo contactar con el backend local. Inicia el servidor con «npm run server».')
+    throw new Error(AVISO_BACKEND)
   }
 
   if (!response.ok) {
     const data = await leerJSON(response)
-    throw new Error(data?.error || `El backend respondió con estado ${response.status}.`)
+    throw new Error(mensajeDeError(response, data))
   }
 
   const reader = response.body.getReader()
