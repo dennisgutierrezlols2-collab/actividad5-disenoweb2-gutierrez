@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ChatMessages from './components/ChatMessages.vue'
 import ConversationList from './components/ConversationList.vue'
+import SelectorTema from './components/SelectorTema.vue'
 import {
   addConversation,
   conversations,
@@ -192,6 +193,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-shell">
+    <SelectorTema />
+
     <header class="app-header">
       <div class="app-heading">
         <p class="eyebrow">Asistente</p>

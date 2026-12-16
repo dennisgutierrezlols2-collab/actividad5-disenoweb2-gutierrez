@@ -13,7 +13,7 @@ con Express. Las conversaciones se guardan en `localStorage`.
 - Título automático para cada conversación (lo redacta el modelo; si falla, se usa el inicio del mensaje).
 - Bloques de código con botón **Copiar** (funciona también al entrar por IP desde otra PC).
 - Resumen de conversaciones, mensajes y modelos disponibles.
-- Tema claro y oscuro según el sistema.
+- Botón de **modo claro / oscuro** y selector de **color** (morado, azul, verde, naranja y rosa); la elección queda guardada.
 
 ## Requisitos
 
