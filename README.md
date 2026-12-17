@@ -99,7 +99,14 @@ Consulta hecha desde la página al modelo `qwen2.5-coder:1.5b` el 16/12/2026:
 > WHERE stock < 5;
 > ```
 
-![Consulta respondida por el modelo local](https://github.com/dennisgutierrezlols2-collab/actividad5-disenoweb2-gutierrez/blob/main/docs/evidencia.png?raw=true)
+Captura de otra consulta, hecha entrando por la IP del equipo (versión compilada con nginx, puerto 8080).
+Pregunta: «Escribe una consulta SQL que liste los productos con stock bajo».
+
+![Consulta respondida por el modelo local](docs/evidencia.webp)
+
+En la captura el modelo se equivocó: interpretó «stock bajo» como `stock < 0`, es decir, stock negativo. Al
+indicarle el número («menor a 5») respondió bien, como se ve en la primera consulta. Es una limitación de los
+modelos locales pequeños, y por eso la página avisa que la IA puede equivocarse.
 
 ## 5. Modificaciones visuales y de uso
 
